@@ -36,20 +36,18 @@
 
     <div class="lanes">
       <div class="focus-lane">
-        <section id="unsorted" class="unsorted">
-          <h2>📥 Unsorted <span id="unsorted-count" class="muted"></span></h2>
-          <p class="lane-help">New PRs land here. Drag one into a group, use "Move to…", or ask Claude to sort them.</p>
-          <div class="cards" id="unsorted-cards"></div>
-        </section>
         <h2 class="lane-title">🎯 Focus</h2>
         <div id="focus-groups"></div>
-        <div id="focus-end-zone" class="drop-zone lane-zone">Drop a group here to put it at the end of Focus</div>
+        <section id="unsorted" class="unsorted">
+          <h2>📥 Unsorted <span id="unsorted-count" class="muted"></span></h2>
+          <p class="lane-help">New PRs land here. Drag one into a group or up into Focus, use "Move to…", or ask Claude to sort them.</p>
+          <div class="cards" id="unsorted-cards"></div>
+        </section>
       </div>
       <aside class="back-burner" aria-label="Back burner">
         <h2 class="lane-title">🔥 Back burner</h2>
         <p class="lane-help">Out of the way. Never in "Do this next". Alerts still come as normal.</p>
         <div id="back-burner-groups"></div>
-        <div id="back-burner-zone" class="drop-zone">Drop a group here to park it</div>
       </aside>
     </div>
 

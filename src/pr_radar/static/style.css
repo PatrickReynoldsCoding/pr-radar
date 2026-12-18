@@ -278,10 +278,10 @@ details.group[open] summary { margin-bottom: 12px; }
 .lane-title { margin: 0 0 4px; }
 .lane-help { color: var(--muted); font-size: 0.9rem; margin: 0 0 12px; }
 
-.unsorted { border: 2px dashed var(--blue); background: var(--blue-soft); border-radius: 14px; padding: 12px 16px; margin-bottom: 24px; }
+.unsorted { border: 2px dashed var(--blue); background: var(--blue-soft); border-radius: 14px; padding: 12px 16px; margin-top: 24px; }
 .unsorted h2 { margin-bottom: 0; }
 
-.pr-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px 14px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.pr-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px 14px; box-shadow: var(--shadow); }
 .pr-group.subgroup { background: transparent; border: none; border-left: 3px solid var(--border); border-radius: 0; box-shadow: none; padding: 4px 0 4px 12px; margin: 0; }
 .group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; border-radius: 8px; }
 .group-head h3 { margin: 0; font-size: 1.1rem; }
@@ -316,10 +316,24 @@ details.group[open] summary { margin-bottom: 12px; }
 .move-select { font: inherit; font-size: 0.85rem; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 
 .drop-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 10px; text-align: center; color: var(--muted); font-size: 0.9rem; }
-.lane-zone, .inside-zone { display: none; }
-body.dragging-group .lane-zone, body.dragging-group .inside-zone { display: block; }
+.inside-zone { display: none; }
+body.dragging-group .inside-zone { display: block; }
 .drop-here { outline: 3px solid var(--blue); outline-offset: 2px; }
-.group-head.drop-here { outline: none; box-shadow: 0 -4px 0 var(--blue); }
+
+.gap { height: 14px; }
+.group-body .gap { height: 0; margin: -5px 0; }
+.gap span { display: none; }
+.gap.drop-zone, body.dragging-pr .gap, body.dragging-group .gap {
+  height: auto;
+  margin: 6px 0;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.gap.drop-zone span, body.dragging-pr .gap span, body.dragging-group .gap span { display: inline; }
 .field .wide-input { width: 100%; }
 
 .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
@@ -342,3 +356,5 @@ body.dragging-group .lane-zone, body.dragging-group .inside-zone { display: bloc
   .topbar { padding: 10px 16px; }
   .next-up .action { font-size: 1.3rem; }
 }
+body.dragging-pr .group-body .gap { height: 0; margin: -5px 0; border: none; padding: 0; }
+body.dragging-pr .group-body .gap span { display: none; }

@@ -161,7 +161,7 @@ function actionButton(text, path, method) {
   });
 }
 
-function card(view, snoozedUntil, isSilenced, groupId, groupChoices) {
+function card(view, snoozedUntil, isSilenced, placeControlNodes) {
   const buttons = [externalLink(view.url, "Open PR ↗", "button small primary")];
   const silencePath = `/api/silence/${encodeURIComponent(view.id)}`;
   if (isSilenced) {
@@ -184,7 +184,7 @@ function card(view, snoozedUntil, isSilenced, groupId, groupChoices) {
     buttons.push(snoozeMenu(view));
   }
   if (!isSilenced) buttons.push(actionButton("🔕 Silence", silencePath, "POST"));
-  buttons.push(moveToGroupSelect(view, groupId, groupChoices));
+  buttons.push(...placeControlNodes);
   const isResting = isSilenced || Boolean(snoozedUntil);
   const article = el("article", { className: `card ${view.bucket}${isResting ? " resting" : ""}`, draggable: "true" }, [
     el("div", { className: "action" }, [el("span", { className: "grip", "aria-hidden": "true", text: "⋮⋮" }), " ", view.next_action]),
@@ -233,6 +233,9 @@ function renderSummary(summary) {
 
 const AREA_FOCUS = "focus";
 const AREA_BACK_BURNER = "back_burner";
+const AREA_NAMES = { [AREA_FOCUS]: "Focus", [AREA_BACK_BURNER]: "Back burner" };
+const UNSORTED_PLACE = "unsorted";
+const GROUP_PLACE_PREFIX = "group:";
 const CLOSED_GROUPS_KEY = "pr-radar-closed-groups";
 const OPEN_PARKED_GROUPS_KEY = "pr-radar-open-parked-groups";
 const BUCKET_COUNT_LABELS = [
@@ -246,11 +249,14 @@ const openParkedGroupIds = new Set(JSON.parse(localStorage.getItem(OPEN_PARKED_G
 let saveGroupDetails = null;
 
 const isPr = (item) => item.kind === "pr";
-const isAnyGroup = (item) => item.kind === "group";
+const isAnyItem = () => true;
 const isOtherGroup = (groupId) => (item) => item.kind === "group" && item.id !== groupId;
+const isOtherItem = (laneItem) => (item) => !(item.kind === laneItem.kind && item.id === laneItem.id);
+const groupsIn = (laneItems) => laneItems.filter((item) => item.kind === "group");
 
-function allPrsOf(node) {
-  return node.prs.concat(...node.groups.map(allPrsOf));
+function allPrsOf(laneItem) {
+  if (laneItem.kind === "pr") return [laneItem];
+  return laneItem.prs.concat(...laneItem.groups.map(allPrsOf));
 }
 
 function focusPrIdsOf(tree) {
@@ -265,18 +271,27 @@ function groupPathByPrOf(tree) {
     for (const pr of node.prs) pathByPr.set(pr.id, path);
     for (const subgroup of node.groups) visit(subgroup, path);
   };
-  for (const node of tree.focus.concat(tree.back_burner)) visit(node, "");
+  for (const area of [AREA_FOCUS, AREA_BACK_BURNER]) {
+    for (const laneItem of tree[area]) {
+      if (laneItem.kind === "pr") pathByPr.set(laneItem.id, AREA_NAMES[area]);
+      else visit(laneItem, "");
+    }
+  }
   return pathByPr;
 }
 
-function groupChoicesOf(tree) {
-  const choices = [];
+function placeChoicesOf(tree) {
+  const choices = [
+    { place: UNSORTED_PLACE, label: "Unsorted" },
+    { place: AREA_FOCUS, label: "Focus, in no group" },
+    { place: AREA_BACK_BURNER, label: "Back burner, in no group" },
+  ];
   const visit = (node, depth, areaLabel) => {
-    choices.push({ id: node.id, label: `${"— ".repeat(depth)}${node.name}${areaLabel}` });
+    choices.push({ place: `${GROUP_PLACE_PREFIX}${node.id}`, label: `${"— ".repeat(depth)}${node.name}${areaLabel}` });
     for (const subgroup of node.groups) visit(subgroup, depth + 1, areaLabel);
   };
-  for (const node of tree.focus) visit(node, 0, "");
-  for (const node of tree.back_burner) visit(node, 0, " (back burner)");
+  for (const node of groupsIn(tree.focus)) visit(node, 0, "");
+  for (const node of groupsIn(tree.back_burner)) visit(node, 0, " (back burner)");
   return choices;
 }
 
@@ -297,16 +312,28 @@ async function groupApi(path, method, body = null) {
   throw new Error(typeof problem.detail === "string" ? problem.detail : `PR Radar answered ${response.status}`);
 }
 
-function placePr(prId, groupId) {
-  return groupApi(`/api/prs/${encodeURIComponent(prId)}/group`, "PUT", { group_id: groupId });
+function itemPath(item) {
+  return `/api/${item.kind === "pr" ? "prs" : "groups"}/${encodeURIComponent(item.id)}`;
 }
 
-function moveGroupInto(groupId, move) {
-  return groupApi(`/api/groups/${encodeURIComponent(groupId)}/move-into`, "POST", move);
+function moveItemInto(item, move) {
+  return groupApi(`${itemPath(item)}/move-into`, "POST", move);
 }
 
-function moveGroupBefore(groupId, beforeId) {
-  return groupApi(`/api/groups/${encodeURIComponent(groupId)}/move-before`, "POST", { before_id: beforeId });
+function moveItemBefore(item, nextItem) {
+  const move = nextItem.kind === "pr" ? { before_pr_id: nextItem.id } : { before_group_id: nextItem.id };
+  return groupApi(`${itemPath(item)}/move-before`, "POST", move);
+}
+
+function sendPrToUnsorted(prId) {
+  return groupApi(`/api/prs/${encodeURIComponent(prId)}/placement`, "DELETE");
+}
+
+function movePrToPlace(prId, place) {
+  const pr = { kind: "pr", id: prId };
+  if (place === UNSORTED_PLACE) return sendPrToUnsorted(prId);
+  if (place.startsWith(GROUP_PLACE_PREFIX)) return moveItemInto(pr, { parent_id: place.slice(GROUP_PLACE_PREFIX.length) });
+  return moveItemInto(pr, { parent_id: null, area: place });
 }
 
 function showNotice(text) {
@@ -326,8 +353,8 @@ async function runGroupAction(action) {
 }
 
 function isUserBusyWithGroups() {
-  const isChoosingGroup = document.activeElement && document.activeElement.classList.contains("move-select");
-  return draggedItem !== null || isChoosingGroup || document.querySelector(".group-menu[open]") !== null;
+  const isChoosingPlace = document.activeElement && document.activeElement.classList.contains("move-select");
+  return draggedItem !== null || isChoosingPlace || document.querySelector(".group-menu[open]") !== null;
 }
 
 function clearDropHighlights() {
@@ -374,21 +401,53 @@ function acceptDrops(node, accepts, dropItem) {
   });
 }
 
-function moveToGroupSelect(view, groupId, groupChoices) {
-  const select = el("select", { className: "move-select", "aria-label": `Move "${view.title}" to a group` });
+function placeSelect(view, currentPlace, placeChoices) {
+  const select = el("select", { className: "move-select", "aria-label": `Move "${view.title}"` });
   select.append(el("option", { value: "", text: "Move to…", disabled: "", selected: "" }));
-  if (groupId !== null) select.append(el("option", { value: "unsorted", text: "Unsorted" }));
-  for (const choice of groupChoices) {
-    if (choice.id !== groupId) select.append(el("option", { value: choice.id, text: choice.label }));
+  for (const choice of placeChoices) {
+    if (choice.place !== currentPlace) select.append(el("option", { value: choice.place, text: choice.label }));
   }
-  select.addEventListener("change", () => runGroupAction(() => placePr(view.id, select.value === "unsorted" ? null : select.value)));
+  select.addEventListener("change", () => runGroupAction(() => movePrToPlace(view.id, select.value)));
   return select;
 }
 
-function cardFor(prId, groupId, context) {
+function parkButton(item, area) {
+  const isParked = area === AREA_BACK_BURNER;
+  return el("button", {
+    className: "button small",
+    type: "button",
+    text: isParked ? "← Focus" : "Park →",
+    title: isParked ? "Move back to Focus" : "Move to the back burner",
+    onclick: () => runGroupAction(() => moveItemInto(item, { parent_id: null, area: isParked ? AREA_FOCUS : AREA_BACK_BURNER })),
+  });
+}
+
+function placeControls(view, currentPlace, placeChoices) {
+  const controls = [];
+  if (currentPlace === AREA_FOCUS || currentPlace === AREA_BACK_BURNER) controls.push(parkButton({ kind: "pr", id: view.id }, currentPlace));
+  controls.push(placeSelect(view, currentPlace, placeChoices));
+  return controls;
+}
+
+function cardFor(prId, currentPlace, context) {
   const view = context.viewById.get(prId);
   if (!view) return null;
-  return card(view, context.snoozed[view.id], context.silenced.has(view.id), groupId, context.groupChoices);
+  return card(view, context.snoozed[view.id], context.silenced.has(view.id), placeControls(view, currentPlace, context.placeChoices));
+}
+
+function laneGap(nextItem, area) {
+  const isLaneEnd = nextItem === null;
+  const text = isLaneEnd && area === AREA_BACK_BURNER ? "Drop a group or PR here to park it" : "Move here";
+  const gap = el("div", { className: isLaneEnd && area === AREA_BACK_BURNER ? "gap drop-zone" : "gap" }, el("span", { text }));
+  if (isLaneEnd) acceptDrops(gap, isAnyItem, (item) => moveItemInto(item, { parent_id: null, area }));
+  else acceptDrops(gap, isOtherItem(nextItem), (item) => moveItemBefore(item, nextItem));
+  return gap;
+}
+
+function subgroupGap(subgroup) {
+  const gap = el("div", { className: "gap" }, el("span", { text: "Move here" }));
+  acceptDrops(gap, isOtherGroup(subgroup.id), (item) => moveItemBefore(item, subgroup));
+  return gap;
 }
 
 function isGroupOpen(node, isTopLevel) {
@@ -403,17 +462,6 @@ function toggleGroup(node, isTopLevel) {
   else ids.add(node.id);
   localStorage.setItem(isParkedTopLevel ? OPEN_PARKED_GROUPS_KEY : CLOSED_GROUPS_KEY, JSON.stringify([...ids]));
   renderGroups(latestDashboard, new Set(latestDashboard.silenced));
-}
-
-function areaButton(node) {
-  const isParked = node.area === AREA_BACK_BURNER;
-  return el("button", {
-    className: "button small",
-    type: "button",
-    text: isParked ? "← Focus" : "Park →",
-    title: isParked ? "Move this group back to Focus" : "Move this group to the back burner",
-    onclick: () => runGroupAction(() => moveGroupInto(node.id, { parent_id: null, area: isParked ? AREA_FOCUS : AREA_BACK_BURNER })),
-  });
 }
 
 function menuButton(text, action) {
@@ -452,7 +500,7 @@ function groupMenu(node, isTopLevel) {
       }),
     ),
   ];
-  if (!isTopLevel) items.push(menuButton("Move to top level", () => runGroupAction(() => moveGroupInto(node.id, { parent_id: null }))));
+  if (!isTopLevel) items.push(menuButton("Move to top level", () => runGroupAction(() => moveItemInto(node, { parent_id: null }))));
   items.push(menuButton("Delete group", () => confirmDeleteGroup(node)));
   return el("details", { className: "group-menu" }, [
     el("summary", { className: "button small", "aria-label": `Actions for ${node.name}`, text: "⋯" }),
@@ -463,13 +511,13 @@ function groupMenu(node, isTopLevel) {
 function groupBody(node, depth, context) {
   const body = el("div", { className: "group-body" });
   for (const pr of node.prs) {
-    const prCard = cardFor(pr.id, node.id, context);
+    const prCard = cardFor(pr.id, `${GROUP_PLACE_PREFIX}${node.id}`, context);
     if (prCard) body.append(prCard);
   }
-  for (const subgroup of node.groups) body.append(groupSection(subgroup, depth + 1, context));
+  for (const subgroup of node.groups) body.append(subgroupGap(subgroup), groupSection(subgroup, depth + 1, context));
   if (node.prs.length === 0 && node.groups.length === 0) body.append(el("div", { className: "empty", text: "Empty. Drag PRs here." }));
   const insideZone = el("div", { className: "drop-zone inside-zone", text: `Drop here to put the group inside "${node.name}"` });
-  acceptDrops(insideZone, isOtherGroup(node.id), (item) => moveGroupInto(item.id, { parent_id: node.id }));
+  acceptDrops(insideZone, isOtherGroup(node.id), (item) => moveItemInto(item, { parent_id: node.id }));
   body.append(insideZone);
   return body;
 }
@@ -491,15 +539,24 @@ function groupSection(node, depth, context) {
     node.jira_key ? chip("blue", `🎫 ${node.jira_key}`) : null,
     el("span", { className: "muted group-summary", text: groupSummary(allPrsOf(node)) }),
     el("span", { className: "spacer" }),
-    isTopLevel ? areaButton(node) : null,
+    isTopLevel ? parkButton(node, node.area) : null,
     groupMenu(node, isTopLevel),
   ]);
   makeDraggable(head, { kind: "group", id: node.id });
-  acceptDrops(head, isOtherGroup(node.id), (item) => moveGroupBefore(item.id, node.id));
   const section = el("section", { className: isTopLevel ? "pr-group" : "pr-group subgroup" }, [head]);
   if (isOpen) section.append(groupBody(node, depth, context));
-  acceptDrops(section, isPr, (item) => placePr(item.id, node.id));
+  acceptDrops(section, isPr, (item) => moveItemInto(item, { parent_id: node.id }));
   return section;
+}
+
+function renderLane(laneItems, area, context) {
+  const nodes = [];
+  for (const laneItem of laneItems) {
+    nodes.push(laneGap(laneItem, area));
+    nodes.push(laneItem.kind === "group" ? groupSection(laneItem, 0, context) : cardFor(laneItem.id, area, context));
+  }
+  nodes.push(laneGap(null, area));
+  return nodes.filter(Boolean);
 }
 
 function renderGroups(dashboard, silenced) {
@@ -508,18 +565,16 @@ function renderGroups(dashboard, silenced) {
     viewById: new Map(dashboard.views.map((view) => [view.id, view])),
     snoozed: dashboard.snoozed_until,
     silenced,
-    groupChoices: groupChoicesOf(tree),
+    placeChoices: placeChoicesOf(tree),
   };
-  const unsortedCards = tree.unsorted.map((pr) => cardFor(pr.id, null, context)).filter(Boolean);
+  const unsortedCards = tree.unsorted.map((pr) => cardFor(pr.id, UNSORTED_PLACE, context)).filter(Boolean);
   document.getElementById("unsorted-cards").replaceChildren(
     ...(unsortedCards.length ? unsortedCards : [el("div", { className: "empty", text: "Nothing new to sort 👌" })]),
   );
   document.getElementById("unsorted-count").textContent = unsortedCards.length ? `(${unsortedCards.length})` : "";
-  const focusSections = tree.focus.map((node) => groupSection(node, 0, context));
-  document.getElementById("focus-groups").replaceChildren(
-    ...(focusSections.length ? focusSections : [el("div", { className: "empty", text: "No groups yet. Click + New group, or ask Claude to sort your PRs." })]),
-  );
-  document.getElementById("back-burner-groups").replaceChildren(...tree.back_burner.map((node) => groupSection(node, 0, context)));
+  const focusHint = tree.focus.length ? [] : [el("div", { className: "empty", text: "Nothing here yet. Click + New group, drag PRs up from Unsorted, or ask Claude to sort them." })];
+  document.getElementById("focus-groups").replaceChildren(...focusHint, ...renderLane(tree.focus, AREA_FOCUS, context));
+  document.getElementById("back-burner-groups").replaceChildren(...renderLane(tree.back_burner, AREA_BACK_BURNER, context));
 }
 
 function openGroupDialog({ heading, name, jiraKey, save }) {
@@ -545,11 +600,7 @@ function wireGroups() {
     dialog.close();
     runGroupAction(() => saveGroupDetails(details));
   });
-  acceptDrops(document.getElementById("unsorted"), isPr, (item) => placePr(item.id, null));
-  acceptDrops(document.getElementById("focus-end-zone"), isAnyGroup, (item) => moveGroupInto(item.id, { parent_id: null, area: AREA_FOCUS }));
-  acceptDrops(document.getElementById("back-burner-zone"), isAnyGroup, (item) =>
-    moveGroupInto(item.id, { parent_id: null, area: AREA_BACK_BURNER }),
-  );
+  acceptDrops(document.getElementById("unsorted"), isPr, (item) => sendPrToUnsorted(item.id));
 }
 
 function renderStatus(dashboard) {
