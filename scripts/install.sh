@@ -94,6 +94,13 @@ install_menubar_plugin() {
     open -g "${swiftbar_app}"
 }
 
+install_claude_skill() {
+    local skills_dir="${HOME}/.claude/skills"
+    mkdir -p "${skills_dir}"
+    ln -sfn "${repo_dir}/skills/pr-radar-groups" "${skills_dir}/pr-radar-groups"
+    echo "Claude skill linked into ${skills_dir}/pr-radar-groups"
+}
+
 require uv uv
 require terminal-notifier terminal-notifier
 require gh gh
@@ -117,6 +124,7 @@ done
 launchctl bootstrap "${domain}" "${launch_agent_plist}"
 install_app
 install_menubar_plugin
+install_claude_skill
 
 echo "PR Radar is running. It starts again at every login."
 echo "Open it: $(dashboard_url)"
