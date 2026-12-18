@@ -29,19 +29,20 @@ from pr_radar.github import GitHubClient, GitHubError, OpenPrs, fingerprints_of
 from pr_radar.groups import (
     GroupDetails,
     GroupTree,
-    MoveGroupBefore,
-    MoveGroupInto,
+    MoveBefore,
+    MoveInto,
     NewGroup,
     PrGroup,
-    PrPlacement,
     UnknownPr,
     create_group,
     delete_group,
     group_tree,
     move_group_before,
     move_group_into,
-    place_pr,
+    move_pr_before,
+    move_pr_into,
     prune_closed_prs_from_groups,
+    unplace_pr,
     update_group,
 )
 from pr_radar.jira import JiraClient, find_issue_keys
@@ -459,12 +460,12 @@ class Radar:
         self._store.save(self._state)
         return group
 
-    def move_group_into(self, group_id: str, move: MoveGroupInto) -> PrGroup:
+    def move_group_into(self, group_id: str, move: MoveInto) -> PrGroup:
         group = move_group_into(self._state.groups, group_id, move)
         self._store.save(self._state)
         return group
 
-    def move_group_before(self, group_id: str, move: MoveGroupBefore) -> PrGroup:
+    def move_group_before(self, group_id: str, move: MoveBefore) -> PrGroup:
         group = move_group_before(self._state.groups, group_id, move)
         self._store.save(self._state)
         return group
@@ -473,11 +474,23 @@ class Radar:
         delete_group(self._state.groups, group_id)
         self._store.save(self._state)
 
-    def place_pr(self, pr_id: str, placement: PrPlacement) -> None:
+    def move_pr_into(self, pr_id: str, move: MoveInto) -> None:
+        self._require_open_pr(pr_id)
+        move_pr_into(self._state.groups, pr_id, move)
+        self._store.save(self._state)
+
+    def move_pr_before(self, pr_id: str, move: MoveBefore) -> None:
+        self._require_open_pr(pr_id)
+        move_pr_before(self._state.groups, pr_id, move)
+        self._store.save(self._state)
+
+    def unplace_pr(self, pr_id: str) -> None:
+        unplace_pr(self._state.groups, pr_id)
+        self._store.save(self._state)
+
+    def _require_open_pr(self, pr_id: str) -> None:
         if pr_id not in {view.id for view in self._views}:
             raise UnknownPr(pr_id)
-        place_pr(self._state.groups, pr_id, placement)
-        self._store.save(self._state)
 
     def start_focus(self, minutes: int) -> None:
         self._state.focus_until = self._clock() + timedelta(minutes=minutes)

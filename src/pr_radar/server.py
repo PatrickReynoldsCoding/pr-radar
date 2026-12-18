@@ -13,11 +13,11 @@ from pr_radar.groups import (
     GroupError,
     GroupInsideItself,
     GroupTree,
-    MoveGroupBefore,
-    MoveGroupInto,
+    MoveBefore,
+    MoveInto,
     NewGroup,
     PrGroup,
-    PrPlacement,
+    PrNotPlaced,
     UnknownGroup,
     UnknownPr,
 )
@@ -32,6 +32,7 @@ _HTTP_STATUS_BY_GROUP_ERROR: dict[type[GroupError], int] = {
     UnknownGroup: 404,
     UnknownPr: 404,
     GroupInsideItself: 409,
+    PrNotPlaced: 409,
 }
 
 
@@ -134,20 +135,28 @@ def build_app(radar: Radar) -> FastAPI:
         return radar.update_group(group_id, details)
 
     @app.post("/api/groups/{group_id}/move-into")
-    async def move_group_into(group_id: str, move: MoveGroupInto) -> PrGroup:
+    async def move_group_into(group_id: str, move: MoveInto) -> PrGroup:
         return radar.move_group_into(group_id, move)
 
     @app.post("/api/groups/{group_id}/move-before")
-    async def move_group_before(group_id: str, move: MoveGroupBefore) -> PrGroup:
+    async def move_group_before(group_id: str, move: MoveBefore) -> PrGroup:
         return radar.move_group_before(group_id, move)
 
     @app.delete("/api/groups/{group_id}")
     async def delete_group(group_id: str) -> None:
         radar.delete_group(group_id)
 
-    @app.put("/api/prs/{pr_id}/group")
-    async def place_pr(pr_id: str, placement: PrPlacement) -> None:
-        radar.place_pr(pr_id, placement)
+    @app.post("/api/prs/{pr_id}/move-into")
+    async def move_pr_into(pr_id: str, move: MoveInto) -> None:
+        radar.move_pr_into(pr_id, move)
+
+    @app.post("/api/prs/{pr_id}/move-before")
+    async def move_pr_before(pr_id: str, move: MoveBefore) -> None:
+        radar.move_pr_before(pr_id, move)
+
+    @app.delete("/api/prs/{pr_id}/placement")
+    async def unplace_pr(pr_id: str) -> None:
+        radar.unplace_pr(pr_id)
 
     @app.post("/api/focus")
     async def start_focus(minutes: int = Query(gt=0, le=240)) -> None:
