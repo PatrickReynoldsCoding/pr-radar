@@ -29,28 +29,29 @@
 
   <main>
     <section id="next-up" class="next-up" aria-live="polite"></section>
-    <section id="summary" class="summary"></section>
+    <div class="toolbar">
+      <section id="summary" class="summary"></section>
+      <button id="new-group-button" class="button small" type="button">➕ New group</button>
+    </div>
 
-    <section class="group" data-bucket="needs_you">
-      <h2>🔴 Needs you</h2>
-      <div class="cards" id="bucket-needs_you"></div>
-    </section>
-    <section class="group" data-bucket="easy_win">
-      <h2>🚀 Easy wins</h2>
-      <div class="cards" id="bucket-easy_win"></div>
-    </section>
-    <details class="group" data-bucket="waiting">
-      <summary><h2>⏳ Waiting on others <span id="waiting-count" class="muted"></span></h2></summary>
-      <div class="cards" id="bucket-waiting"></div>
-    </details>
-    <section class="group" id="snoozed-group" hidden>
-      <h2>😴 Snoozed</h2>
-      <div class="cards" id="bucket-snoozed"></div>
-    </section>
-    <section class="group" id="silenced-group" hidden>
-      <h2>🔕 Silenced</h2>
-      <div class="cards" id="bucket-silenced"></div>
-    </section>
+    <div class="lanes">
+      <div class="focus-lane">
+        <section id="unsorted" class="unsorted">
+          <h2>📥 Unsorted <span id="unsorted-count" class="muted"></span></h2>
+          <p class="lane-help">New PRs land here. Drag one into a group, use "Move to…", or ask Claude to sort them.</p>
+          <div class="cards" id="unsorted-cards"></div>
+        </section>
+        <h2 class="lane-title">🎯 Focus</h2>
+        <div id="focus-groups"></div>
+        <div id="focus-end-zone" class="drop-zone lane-zone">Drop a group here to put it at the end of Focus</div>
+      </div>
+      <aside class="back-burner" aria-label="Back burner">
+        <h2 class="lane-title">🔥 Back burner</h2>
+        <p class="lane-help">Out of the way. Never in "Do this next". Alerts still come as normal.</p>
+        <div id="back-burner-groups"></div>
+        <div id="back-burner-zone" class="drop-zone">Drop a group here to park it</div>
+      </aside>
+    </div>
 
     <footer class="footer">
       <button id="test-alert-button" class="link-button" type="button">Send a test Mac alert</button>
@@ -67,6 +68,25 @@
   </aside>
 
   <div id="toasts" class="toasts" aria-live="assertive"></div>
+
+  <dialog id="group-dialog" class="dialog">
+    <form id="group-form">
+      <h2 id="group-dialog-heading">New group</h2>
+      <label class="field">
+        <span class="field-label">Name</span>
+        <input id="group-name" class="wide-input" required maxlength="80" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="field-label">Jira key</span>
+        <span class="field-help">Optional, for example PROJ-412</span>
+        <input id="group-jira-key" autocomplete="off">
+      </label>
+      <div class="dialog-actions">
+        <button class="button primary" type="submit">Save</button>
+        <button class="button" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="focus-dialog" class="dialog">
     <h2>🎯 Focus time</h2>
