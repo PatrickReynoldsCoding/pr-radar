@@ -4,6 +4,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from pr_radar.events import Event, PrSnapshot
+from pr_radar.groups import GroupBoard
 from pr_radar.reminders import ReminderSettings
 from pr_radar.sync import SyncSettings
 
@@ -26,6 +27,7 @@ class AppState(BaseModel):
     # None means: use the speeds from the config file. The Settings panel saves its choice here.
     sync: SyncSettings | None = None
     reminders: ReminderSettings = ReminderSettings()
+    groups: GroupBoard = GroupBoard()
 
 
 def keep_latest_events(events: list[Event]) -> list[Event]:

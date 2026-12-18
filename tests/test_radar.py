@@ -1,10 +1,12 @@
 import asyncio
 from datetime import time, timedelta
 
+import pytest
 from builders import ME, NOW, comment, pull_request, thread
 
 from pr_radar.config import AlertConfig, Config
 from pr_radar.github import OpenPrs, PrFingerprints, fingerprints_of
+from pr_radar.groups import NewGroup, PrPlacement, UnknownPr
 from pr_radar.models import WeeklyActivity
 from pr_radar.radar import Radar
 from pr_radar.reminders import ReminderSettings
@@ -223,3 +225,32 @@ def test_silence_survives_a_restart(tmp_path):
     radar.silence("PR_1")
     restarted = Radar(radar._config, github, FakeJira(), notifier, StateStore(tmp_path / "state.json"), clock)
     assert restarted.dashboard().silenced == ["PR_1"]
+
+
+def test_groups_and_pr_placements_are_kept_after_a_restart(tmp_path):
+    radar, github, notifier, clock = build(tmp_path)
+    asyncio.run(radar.check())
+    radar.create_group(NewGroup(name="Login"))
+    radar.place_pr("PR_1", PrPlacement(group_id="login"))
+    restarted = Radar(radar._config, github, FakeJira(), notifier, StateStore(tmp_path / "state.json"), clock)
+    asyncio.run(restarted.check())
+    assert [pr.id for pr in restarted.groups().focus[0].prs] == ["PR_1"]
+
+
+def test_placing_a_pr_that_is_not_open_is_refused(tmp_path):
+    radar, *_ = build(tmp_path)
+    asyncio.run(radar.check())
+    radar.create_group(NewGroup(name="Login"))
+    with pytest.raises(UnknownPr):
+        radar.place_pr("PR_closed", PrPlacement(group_id="login"))
+
+
+def test_a_merged_pr_leaves_its_group(tmp_path):
+    radar, github, _, clock = build(tmp_path)
+    asyncio.run(radar.check())
+    radar.create_group(NewGroup(name="Login"))
+    radar.place_pr("PR_1", PrPlacement(group_id="login"))
+    github.mine = []
+    clock.now += timedelta(minutes=2)
+    asyncio.run(radar.check())
+    assert radar._state.groups.group_by_pr == {}

@@ -26,6 +26,24 @@ from pr_radar.events import (
     snapshot_of,
 )
 from pr_radar.github import GitHubClient, GitHubError, OpenPrs, fingerprints_of
+from pr_radar.groups import (
+    GroupDetails,
+    GroupTree,
+    MoveGroupBefore,
+    MoveGroupInto,
+    NewGroup,
+    PrGroup,
+    PrPlacement,
+    UnknownPr,
+    create_group,
+    delete_group,
+    group_tree,
+    move_group_before,
+    move_group_into,
+    place_pr,
+    prune_closed_prs_from_groups,
+    update_group,
+)
 from pr_radar.jira import JiraClient, find_issue_keys
 from pr_radar.models import JiraIssue, PullRequest
 from pr_radar.notifier import Notifier
@@ -95,6 +113,7 @@ class Dashboard(BaseModel):
     rate_limit: RateLimit | None
     budget: RateBudget
     estimated_points_per_hour: int
+    groups: GroupTree
 
 
 def utc_now() -> datetime:
@@ -215,6 +234,7 @@ class Radar:
         self._state.snapshots = {item.view.id: snapshot_of(item) for item in tracked}
         self._state.events = keep_latest_events(self._state.events + events)
         self._views = sort_views([item.view for item in tracked])
+        prune_closed_prs_from_groups(self._state.groups, self._views)
         self._login = open_prs.login
         self._checked_at = now
         self._error = None
@@ -372,6 +392,7 @@ class Radar:
             rate_limit=self._rate,
             budget=self._budget,
             estimated_points_per_hour=estimate_points_per_hour(self.sync_settings, self._budget),
+            groups=self.groups(),
         )
 
     def menubar(self) -> str:
@@ -424,6 +445,39 @@ class Radar:
         self._state.reminders = reminders
         self._store.save(self._state)
         return reminders
+
+    def groups(self) -> GroupTree:
+        return group_tree(self._state.groups, self._views)
+
+    def create_group(self, new_group: NewGroup) -> PrGroup:
+        group = create_group(self._state.groups, new_group)
+        self._store.save(self._state)
+        return group
+
+    def update_group(self, group_id: str, details: GroupDetails) -> PrGroup:
+        group = update_group(self._state.groups, group_id, details)
+        self._store.save(self._state)
+        return group
+
+    def move_group_into(self, group_id: str, move: MoveGroupInto) -> PrGroup:
+        group = move_group_into(self._state.groups, group_id, move)
+        self._store.save(self._state)
+        return group
+
+    def move_group_before(self, group_id: str, move: MoveGroupBefore) -> PrGroup:
+        group = move_group_before(self._state.groups, group_id, move)
+        self._store.save(self._state)
+        return group
+
+    def delete_group(self, group_id: str) -> None:
+        delete_group(self._state.groups, group_id)
+        self._store.save(self._state)
+
+    def place_pr(self, pr_id: str, placement: PrPlacement) -> None:
+        if pr_id not in {view.id for view in self._views}:
+            raise UnknownPr(pr_id)
+        place_pr(self._state.groups, pr_id, placement)
+        self._store.save(self._state)
 
     def start_focus(self, minutes: int) -> None:
         self._state.focus_until = self._clock() + timedelta(minutes=minutes)

@@ -4,10 +4,23 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from pr_radar.github import GitHubError
+from pr_radar.groups import (
+    GroupDetails,
+    GroupError,
+    GroupInsideItself,
+    GroupTree,
+    MoveGroupBefore,
+    MoveGroupInto,
+    NewGroup,
+    PrGroup,
+    PrPlacement,
+    UnknownGroup,
+    UnknownPr,
+)
 from pr_radar.radar import Dashboard, Radar
 from pr_radar.reminders import ReminderSettings
 from pr_radar.sync import SyncSettings
@@ -15,6 +28,11 @@ from pr_radar.sync import SyncSettings
 _STATIC_DIR = Path(__file__).parent / "static"
 ACTION_HEADER = "X-PR-Radar"
 _READ_ONLY_METHODS = {"GET", "HEAD", "OPTIONS"}
+_HTTP_STATUS_BY_GROUP_ERROR: dict[type[GroupError], int] = {
+    UnknownGroup: 404,
+    UnknownPr: 404,
+    GroupInsideItself: 409,
+}
 
 
 def build_app(radar: Radar) -> FastAPI:
@@ -37,6 +55,10 @@ def build_app(radar: Radar) -> FastAPI:
         # The page changes with each update of the app, so the browser must always check for a new copy.
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+    @app.exception_handler(GroupError)
+    async def group_error(_: Request, error: GroupError) -> JSONResponse:
+        return JSONResponse(status_code=_HTTP_STATUS_BY_GROUP_ERROR[type(error)], content={"detail": str(error)})
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
@@ -98,6 +120,34 @@ def build_app(radar: Radar) -> FastAPI:
     @app.post("/api/settings/reminders")
     async def update_reminders(reminders: ReminderSettings) -> ReminderSettings:
         return radar.update_reminders(reminders)
+
+    @app.get("/api/groups")
+    async def groups() -> GroupTree:
+        return radar.groups()
+
+    @app.post("/api/groups")
+    async def create_group(new_group: NewGroup) -> PrGroup:
+        return radar.create_group(new_group)
+
+    @app.put("/api/groups/{group_id}")
+    async def update_group(group_id: str, details: GroupDetails) -> PrGroup:
+        return radar.update_group(group_id, details)
+
+    @app.post("/api/groups/{group_id}/move-into")
+    async def move_group_into(group_id: str, move: MoveGroupInto) -> PrGroup:
+        return radar.move_group_into(group_id, move)
+
+    @app.post("/api/groups/{group_id}/move-before")
+    async def move_group_before(group_id: str, move: MoveGroupBefore) -> PrGroup:
+        return radar.move_group_before(group_id, move)
+
+    @app.delete("/api/groups/{group_id}")
+    async def delete_group(group_id: str) -> None:
+        radar.delete_group(group_id)
+
+    @app.put("/api/prs/{pr_id}/group")
+    async def place_pr(pr_id: str, placement: PrPlacement) -> None:
+        radar.place_pr(pr_id, placement)
 
     @app.post("/api/focus")
     async def start_focus(minutes: int = Query(gt=0, le=240)) -> None:
